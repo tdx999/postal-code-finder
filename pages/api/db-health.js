@@ -4,7 +4,7 @@
  * 用於驗證 PostgreSQL / Supabase 資料庫連線狀態，並作為 Vercel Cron 定時保活的目標端點。
  *
  * 主要功能：
- *   - 連線檢查：執行 SELECT 1 確保資料庫連線池運作正常
+ *   - 連線檢查：執行 SELECT id FROM roads LIMIT 1 確保資料庫連線池與資料表查詢運作正常
  *   - 自動保活：提供 Vercel Cron 排程呼叫，防止 Supabase 免費專案因無活動休眠
  *
  * API 端點：
@@ -25,8 +25,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    await pool.query('SELECT 1');
-    return res.status(200).json({ ok: true });
+    await pool.query('SELECT id FROM roads LIMIT 1');
+    return res.status(200).json({ ok: true, timestamp: new Date().toISOString() });
   } catch (error) {
     return res.status(503).json({
       ok: false,

@@ -27,5 +27,6 @@ jobs:
           if [ "$HTTP_STATUS" -eq 200 ]; then
             echo "✅ Supabase 保活連線成功 (HTTP 200)"
           else
-            echo "⚠️ 回應狀態碼為 $HTTP_STATUS，請確認 Vercel 部署網址是否在 Repository Secrets 中設定為 VERCEL_PROJECT_URL"
+            echo "❌ 保活失敗，回應狀態碼為 $HTTP_STATUS，請確認 Vercel 部署網址 (VERCEL_PROJECT_URL) 或 Supabase 專案是否已休眠"
+            exit 1
           fi
