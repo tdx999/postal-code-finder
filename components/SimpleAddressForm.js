@@ -13,6 +13,7 @@ const SimpleAddressForm = ({ onChange }) => {
   const roadSuggestionsRef = useRef(null);
   const roadInputRef = useRef(null);
   const roadsCache = useRef({});
+  const justSelectedRoadRef = useRef(false);
   const [values, setValues] = useState({
     city: '',
     district: '',
@@ -60,10 +61,35 @@ const SimpleAddressForm = ({ onChange }) => {
     }
   }, [values.district]);
 
-  // 當道路輸入變化時篩選道路
+  // 判斷是否已輸入完整路名且開始輸入門牌明細，若是則應收起建議選單
+  const shouldHideRoadSuggestions = (input, roadList) => {
+    const trimmed = (input || '').trim();
+    if (!trimmed || !Array.isArray(roadList) || roadList.length === 0) {
+      return false;
+    }
+
+    const lowerTrimmed = trimmed.toLowerCase();
+    // 若仍有路名開頭完全符合目前輸入（例如正在輸入「中正路二」準備打「中正路二段」），保留選單
+    const hasLongerRoadPrefix = roadList.some((road) =>
+      road.toLowerCase().startsWith(lowerTrimmed) && road.length > trimmed.length
+    );
+    if (hasLongerRoadPrefix) {
+      return false;
+    }
+
+    const matched = roadList.filter((road) => trimmed.startsWith(road));
+    if (matched.length === 0) {
+      return false;
+    }
+
+    const best = matched.sort((a, b) => b.length - a.length)[0];
+    const rest = trimmed.slice(best.length).trim();
+    return rest.length > 0;
+  };
+
   // 當道路輸入變化時篩選道路
   useEffect(() => {
-    const roadQuery = getRoadQuery(roadInput);
+    const roadQuery = getRoadQuery(roadInput).toLowerCase();
     if (!roadQuery) {
       setFilteredRoads([]);
       setShowRoadSuggestions(false);
@@ -80,8 +106,19 @@ const SimpleAddressForm = ({ onChange }) => {
     );
 
     const filtered = [...startsWithMatches, ...containsMatches];
-
     setFilteredRoads(filtered);
+
+    if (justSelectedRoadRef.current) {
+      justSelectedRoadRef.current = false;
+      setShowRoadSuggestions(false);
+      return;
+    }
+
+    if (shouldHideRoadSuggestions(roadInput, roads)) {
+      setShowRoadSuggestions(false);
+      return;
+    }
+
     setShowRoadSuggestions(filtered.length > 0);
   }, [roadInput, roads]);
  
@@ -308,13 +345,18 @@ const SimpleAddressForm = ({ onChange }) => {
   };
 
   const handleRoadSelect = (road) => {
-    setRoadInput(road);
-    setValues({
-      ...values,
+    const { detail: existingDetail } = splitRoadDetail(roadInput);
+    const nextInput = existingDetail ? `${road}${existingDetail}` : road;
+
+    justSelectedRoadRef.current = true;
+    setRoadInput(nextInput);
+    setValues((prev) => ({
+      ...prev,
       road,
-      detail: ''
-    });
+      detail: existingDetail
+    }));
     setShowRoadSuggestions(false);
+    roadInputRef.current?.focus();
   };
 
   // 檢查表單是否有效
@@ -385,8 +427,17 @@ const SimpleAddressForm = ({ onChange }) => {
           value={roadInput}
           onChange={handleRoadChange}
           onFocus={() => {
-            if (filteredRoads.length > 0) {
+            if (
+              !justSelectedRoadRef.current &&
+              filteredRoads.length > 0 &&
+              !shouldHideRoadSuggestions(roadInput, roads)
+            ) {
               setShowRoadSuggestions(true);
+            }
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              setShowRoadSuggestions(false);
             }
           }}
           placeholder="輸入道路門號 (例如: 中山路1號)"
