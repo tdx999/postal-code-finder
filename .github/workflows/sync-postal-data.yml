@@ -1,0 +1,58 @@
+name: Sync Chunghwa Post Data to Supabase
+
+on:
+  schedule:
+    # 每月 1 日 UTC 02:00（台灣時間 10:00）自動檢查並同步中華郵政最新資料
+    - cron: '0 2 1 * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '僅下載與驗證資料，不寫入 Supabase (Dry Run)'
+        required: false
+        default: false
+        type: boolean
+      force:
+        description: '即使版本與筆數相同也強制重新寫入'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Fetch & Sync Postal Data
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install unar for multi-part RAR extraction
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y unar
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run postal data sync
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          FORCE_SYNC: ${{ inputs.force || false }}
+        run: |
+          if [ "${DRY_RUN}" != "true" ] && [ -z "${DATABASE_URL}" ]; then
+            echo "❌ 未設定 GitHub Secret: DATABASE_URL，請至 Repo Settings -> Secrets and variables -> Actions 新增"
+            exit 1
+          fi
+          node scripts/sync/sync-supabase.mjs
