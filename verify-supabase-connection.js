@@ -5,23 +5,26 @@
 
 const { Client } = require('pg');
 
+const projectRef = process.env.SUPABASE_PROJECT_REF || '[PROJECT_REF]';
+const dbPassword = process.env.SUPABASE_DB_PASSWORD || '[YOUR_PASSWORD]';
+
 // 測試連接字串
 const connectionStrings = [
   {
     name: 'Transaction Pooler (Singapore)',
-    url: 'postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres'
+    url: `postgresql://postgres.${projectRef}:${dbPassword}@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`
   },
   {
     name: 'Transaction Pooler (US East)',
-    url: 'postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-us-east-1.pooler.supabase.com:6543/postgres'
+    url: `postgresql://postgres.${projectRef}:${dbPassword}@aws-0-us-east-1.pooler.supabase.com:6543/postgres`
   },
   {
     name: 'Transaction Pooler (Europe)',
-    url: 'postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-eu-west-1.pooler.supabase.com:6543/postgres'
+    url: `postgresql://postgres.${projectRef}:${dbPassword}@aws-0-eu-west-1.pooler.supabase.com:6543/postgres`
   },
   {
     name: 'Direct Connection (測試用)',
-    url: 'postgresql://postgres:99ixigliLLL@db.gtllzbdttawdekeiutii.supabase.co:5432/postgres'
+    url: `postgresql://postgres:${dbPassword}@db.${projectRef}.supabase.co:5432/postgres`
   }
 ];
 

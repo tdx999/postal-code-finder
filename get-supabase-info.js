@@ -11,10 +11,10 @@ if (args.length === 0) {
   console.log('1. 前往 https://supabase.com/dashboard');
   console.log('2. 點擊你的專案');
   console.log('3. Settings → API');
-  console.log('4. 複製 "Project URL"（格式：https://gtllzbdttawdekeiutii.supabase.co）');
+  console.log('4. 複製 "Project URL"（格式：https://[PROJECT_REF].supabase.co）');
   console.log('');
   console.log('使用方法：');
-  console.log('node get-supabase-info.js "https://gtllzbdttawdekeiutii.supabase.co"');
+  console.log('node get-supabase-info.js "https://[PROJECT_REF].supabase.co"');
   console.log('');
   process.exit(0);
 }
@@ -39,18 +39,18 @@ try {
     console.log('📝 你的 Transaction Pooler 連接字串應該是：');
     console.log('');
     console.log('Singapore (最常見):');
-    console.log(`postgresql://postgres.${projectId}:99ixigliLLL@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`);
+    console.log(`postgresql://postgres.${projectId}:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres`);
     console.log('');
     console.log('美東:');
-    console.log(`postgresql://postgres.${projectId}:99ixigliLLL@aws-0-us-east-1.pooler.supabase.com:6543/postgres`);
+    console.log(`postgresql://postgres.${projectId}:[YOUR_PASSWORD]@aws-0-us-east-1.pooler.supabase.com:6543/postgres`);
     console.log('');
     console.log('歐洲:');
-    console.log(`postgresql://postgres.${projectId}:99ixigliLLL@aws-0-eu-west-1.pooler.supabase.com:6543/postgres`);
+    console.log(`postgresql://postgres.${projectId}:[YOUR_PASSWORD]@aws-0-eu-west-1.pooler.supabase.com:6543/postgres`);
     console.log('');
     console.log('⚠️  將 [YOUR_PASSWORD] 替換為你的資料庫密碼');
     console.log('');
     console.log('🧪 測試連接字串（記得替換密碼）：');
-    console.log(`node test-connection-quick.js "postgresql://postgres.${projectId}:99ixigliLLL@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"`);
+    console.log(`node test-connection-quick.js "postgresql://postgres.${projectId}:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"`);
     console.log('');
   } else {
     console.error('❌ 無法解析專案 ID');

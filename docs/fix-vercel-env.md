@@ -35,7 +35,7 @@ DATABASE_URL
 
 **Value**：
 ```
-postgresql://postgres.gtllzbdttawdekeiutii:99ixigliL%2A@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+postgresql://postgres.[PROJECT_REF]:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
 ```
 
 ⚠️ **超級重要的注意事項**：
@@ -141,7 +141,7 @@ vercel env ls
 
 在本地測試：
 ```powershell
-node test-connection-quick.js "postgresql://postgres.gtllzbdttawdekeiutii:99ixigliL%2A@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
+node test-connection-quick.js "postgresql://postgres.[PROJECT_REF]:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres"
 ```
 
 應該看到 "✅ 連接成功！"
@@ -158,14 +158,14 @@ node test-connection-quick.js "postgresql://postgres.gtllzbdttawdekeiutii:99ixig
 
 完整字串（一行，沒有換行）：
 ```
-postgresql://postgres.gtllzbdttawdekeiutii:99ixigliL%2A@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+postgresql://postgres.[PROJECT_REF]:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
 ```
 
 分解說明：
 - `postgresql://` - 協議
-- `postgres.gtllzbdttawdekeiutii` - 使用者名（包含專案 ID）
+- `postgres.[PROJECT_REF]` - 使用者名（包含專案 ID）
 - `:` - 分隔符
-- `99ixigliL%2A` - 密碼（`*` 編碼為 `%2A`）
+- `[YOUR_PASSWORD]` - 密碼（若包含特殊字元如 `*` 需進行 URL 編碼，例如 `*` 編碼為 `%2A`）
 - `@` - 分隔符
 - `aws-0-ap-southeast-1.pooler.supabase.com` - 主機名
 - `:6543` - 端口

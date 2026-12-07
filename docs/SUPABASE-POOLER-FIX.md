@@ -8,8 +8,8 @@
 ## 🔍 問題分析
 
 Direct Connection 可以連接，表示：
-- ✅ 專案 ID 正確：`gtllzbdttawdekeiutii`
-- ✅ 密碼正確：`99ixigliLLL`
+- ✅ 專案 ID 正確：`[PROJECT_REF]`
+- ✅ 密碼正確：`[YOUR_PASSWORD]`
 - ❌ Transaction Pooler 可能未啟用或配置錯誤
 
 ## 🎯 解決方法
@@ -48,7 +48,7 @@ Direct Connection 可以連接，表示：
 試試 Session Pooler（雖然不推薦，但可能可用）：
 
 ```
-postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?pgbouncer=true
+postgresql://postgres.[PROJECT_REF]:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?pgbouncer=true
 ```
 
 注意：端口是 `5432`，不是 `6543`
@@ -59,7 +59,7 @@ postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-ap-southeast-1.pool
 
 ```javascript
 // 測試 Session Pooler
-const sessionUrl = 'postgresql://postgres.gtllzbdttawdekeiutii:99ixigliLLL@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?pgbouncer=true';
+const sessionUrl = 'postgresql://postgres.[PROJECT_REF]:[YOUR_PASSWORD]@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?pgbouncer=true';
 ```
 
 ## 📋 檢查清單
