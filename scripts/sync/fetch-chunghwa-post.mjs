@@ -27,7 +27,9 @@ const DOWNLOAD_PAGE_URL =
 const RAR_MAGIC = Buffer.from([0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]);
 const MIN_PART_BYTES = 1024 * 1024;
 const MIN_EXE_BYTES = 10 * 1024 * 1024;
-const FETCH_TIMEOUT_MS = 120_000;
+const FETCH_TIMEOUT_MS = 180_000;
+const USER_AGENT =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 function isOfficialPostUrl(url) {
   return (
@@ -42,7 +44,10 @@ async function fetchWithRetry(url, asBuffer = false, maxAttempts = 4) {
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       const response = await fetch(url, {
-        headers: { 'user-agent': 'postal-code-finder-sync/1.0' },
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: '*/*',
+        },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (!response.ok) {
@@ -53,12 +58,39 @@ async function fetchWithRetry(url, asBuffer = false, maxAttempts = 4) {
         : await response.text();
     } catch (error) {
       lastError = error;
+      const causeMsg = error.cause ? ` (${error.cause.code || error.cause.message})` : '';
+      console.warn(`  ⚠️ 第 ${attempt}/${maxAttempts} 次嘗試失敗: ${error.message}${causeMsg}`);
       if (attempt < maxAttempts) {
-        await new Promise((r) => setTimeout(r, attempt * 2000));
+        await new Promise((r) => setTimeout(r, attempt * 2500));
       }
     }
   }
-  throw new Error(`下載失敗 (${url}): ${lastError.message}`);
+  const causeMsg = lastError.cause ? ` (${lastError.cause.code || lastError.cause.message})` : '';
+  throw new Error(`下載失敗 (${url}): ${lastError.message}${causeMsg}`);
+}
+
+function downloadFileWithCurl(url, destPath) {
+  execFileSync(
+    'curl',
+    [
+      '-fSL',
+      '--retry',
+      '4',
+      '--retry-delay',
+      '3',
+      '--connect-timeout',
+      '30',
+      '--max-time',
+      '180',
+      '-A',
+      USER_AGENT,
+      '-o',
+      destPath,
+      url,
+    ],
+    { stdio: 'pipe' }
+  );
+  return fs.readFileSync(destPath);
 }
 
 /**
@@ -182,7 +214,13 @@ export async function fetchLatestRallDbf(workDir) {
   for (let i = 0; i < partUrls.length; i += 1) {
     const url = partUrls[i];
     const dest = path.join(workDir, `part${i + 1}.rar`);
-    const bytes = await fetchWithRetry(url, true);
+    let bytes;
+    try {
+      bytes = await fetchWithRetry(url, true);
+    } catch (fetchErr) {
+      console.warn(`  ↪ fetch 下載失敗，改用 curl 重試: ${fetchErr.message}`);
+      bytes = downloadFileWithCurl(url, dest);
+    }
 
     if (bytes.length < MIN_PART_BYTES) {
       throw new Error(`分片檔案過小 (${bytes.length} bytes): ${url}`);
