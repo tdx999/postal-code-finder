@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { loadDistrictDoorplates, computeDoorplateHints } from '../lib/doorplateHints';
 import { loadCorrections, suggestRoadCorrection } from '../lib/addressCorrection';
+import { useAppPreferences } from '../lib/appPreferences';
 
 /**
  * 簡易版地址表單 - 不依賴 antd 組件庫
  */
 const SimpleAddressForm = ({ onChange }) => {
+  const { t } = useAppPreferences();
   const [cities, setCities] = useState([]);
   const [districts, setDistricts] = useState([]);
   const [roads, setRoads] = useState([]);
@@ -432,14 +434,15 @@ const SimpleAddressForm = ({ onChange }) => {
             style={{
               width: '100%',
               padding: '14px 16px',
-              border: '1px solid rgba(0, 0, 0, 0.1)',
+              border: '1px solid var(--border-color)',
               borderRadius: '12px',
-              backgroundColor: 'rgba(0, 0, 0, 0.02)',
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-primary)',
               fontSize: '18px'
             }}
             disabled={loading}
           >
-            <option value="">選擇縣市</option>
+            <option value="">{t.cityPlaceholder}</option>
             {cities.map(city => (
               <option key={city} value={city}>{city}</option>
             ))}
@@ -454,14 +457,15 @@ const SimpleAddressForm = ({ onChange }) => {
             style={{
               width: '100%',
               padding: '14px 16px',
-              border: '1px solid rgba(0, 0, 0, 0.1)',
+              border: '1px solid var(--border-color)',
               borderRadius: '12px',
-              backgroundColor: 'rgba(0, 0, 0, 0.02)',
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-primary)',
               fontSize: '18px'
             }}
             disabled={!values.city || loading}
           >
-            <option value="">選擇區域</option>
+            <option value="">{t.districtPlaceholder}</option>
             {districts.map(district => (
               <option key={district} value={district}>{district}</option>
             ))}
@@ -490,14 +494,16 @@ const SimpleAddressForm = ({ onChange }) => {
               setShowRoadSuggestions(false);
             }
           }}
-          placeholder="輸入道路門號 (例如: 中山路1號)"
+          placeholder={t.roadPlaceholder}
           style={{
             width: '100%',
             padding: '14px 16px',
-            border: '1px solid rgba(0, 0, 0, 0.1)',
+            border: '1px solid var(--border-color)',
             borderRadius: '12px',
-            backgroundColor: 'rgba(0, 0, 0, 0.02)',
-            fontSize: '18px'
+            backgroundColor: 'var(--bg-subtle)',
+            color: 'var(--text-primary)',
+            fontSize: '18px',
+            boxSizing: 'border-box'
           }}
           disabled={!values.district || loading}
         />
@@ -513,10 +519,10 @@ const SimpleAddressForm = ({ onChange }) => {
               width: '100%',
               maxHeight: '300px',
               overflowY: 'auto',
-              backgroundColor: 'white',
-              border: '1px solid rgba(0, 0, 0, 0.1)',
+              backgroundColor: 'var(--bg-dropdown)',
+              border: '1px solid var(--border-color)',
               borderRadius: '12px',
-              boxShadow: '0 4px 12px rgba(0, 0, 0, 0.1)',
+              boxShadow: 'var(--shadow-card)',
               zIndex: 10
           }}
         >
@@ -530,8 +536,8 @@ const SimpleAddressForm = ({ onChange }) => {
                 padding: '14px 16px',
                 cursor: 'pointer',
                 fontSize: '16px',
-                backgroundColor: '#f0f9ff',
-                color: '#0369a1',
+                backgroundColor: 'var(--bg-correction)',
+                color: 'var(--text-correction)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
@@ -540,7 +546,7 @@ const SimpleAddressForm = ({ onChange }) => {
               <span>
                 ✨ {roadSuggestion.reason}：<strong>{roadSuggestion.correctedRoad}</strong>
               </span>
-              <span style={{ fontSize: '13px', color: '#0284c7' }}>點此套用</span>
+              <span style={{ fontSize: '13px', opacity: 0.85 }}>{t.applyFix}</span>
             </div>
           )}
           {filteredRoads.map((road, index) => (
@@ -550,16 +556,17 @@ const SimpleAddressForm = ({ onChange }) => {
               style={{
                 padding: '14px 16px',
                 cursor: 'pointer',
-                borderBottom: index < filteredRoads.length - 1 ? '1px solid rgba(0, 0, 0, 0.05)' : 'none',
+                borderBottom: index < filteredRoads.length - 1 ? '1px solid var(--border-subtle)' : 'none',
                 fontSize: '18px',
-                backgroundColor: 'white',
+                backgroundColor: 'var(--bg-dropdown)',
+                color: 'var(--text-primary)',
                 transition: 'background-color 0.2s'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = 'rgba(0, 113, 227, 0.05)';
+                e.currentTarget.style.backgroundColor = 'var(--bg-dropdown-hover)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = 'white';
+                e.currentTarget.style.backgroundColor = 'var(--bg-dropdown)';
               }}
             >
               {road}
@@ -589,11 +596,11 @@ const SimpleAddressForm = ({ onChange }) => {
                 fontWeight: '500',
               }}
             >
-              ✓ 門牌存在
+              {t.doorplateExists}
             </span>
           )}
           {!doorplateHints.exactExists && (
-            <span style={{ color: '#6b7280', marginRight: '2px' }}>門牌提示：</span>
+            <span style={{ color: 'var(--text-muted)', marginRight: '2px' }}>{t.doorplateHintPrefix}</span>
           )}
           {doorplateHints.laneChips.map((chip) => (
             <button
@@ -603,9 +610,9 @@ const SimpleAddressForm = ({ onChange }) => {
               style={{
                 padding: '3px 10px',
                 borderRadius: '999px',
-                border: '1px solid rgba(0, 113, 227, 0.25)',
-                backgroundColor: 'rgba(0, 113, 227, 0.06)',
-                color: '#0071e3',
+                border: '1px solid rgba(0, 113, 227, 0.35)',
+                backgroundColor: 'var(--bg-chip-blue)',
+                color: '#3b82f6',
                 cursor: 'pointer',
                 fontSize: '13px',
               }}
@@ -621,9 +628,9 @@ const SimpleAddressForm = ({ onChange }) => {
               style={{
                 padding: '3px 10px',
                 borderRadius: '999px',
-                border: '1px solid rgba(0, 0, 0, 0.12)',
-                backgroundColor: '#ffffff',
-                color: '#1d1d1f',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-chip)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 fontSize: '13px',
               }}
@@ -644,8 +651,8 @@ const SimpleAddressForm = ({ onChange }) => {
           onClick={handleSubmit}
           disabled={!isFormValid() || loading}
           style={{
-            backgroundColor: isFormValid() ? '#0071e3' : 'rgba(0, 0, 0, 0.1)',
-            color: isFormValid() ? 'white' : 'rgba(0, 0, 0, 0.4)',
+            backgroundColor: isFormValid() ? '#0071e3' : 'var(--bg-pill)',
+            color: isFormValid() ? 'white' : 'var(--text-muted)',
             border: 'none',
             borderRadius: '980px',
             padding: '12px 24px',
@@ -656,7 +663,7 @@ const SimpleAddressForm = ({ onChange }) => {
             boxShadow: isFormValid() ? '0 2px 8px rgba(0, 113, 227, 0.2)' : 'none'
           }}
         >
-          {loading ? '載入中...' : '查詢'}
+          {loading ? t.loadingBtn : t.searchBtn}
         </button>
       </div>
     </div>

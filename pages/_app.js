@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/router';
 import Script from 'next/script';
+import '../styles/globals.css';
+import { AppPreferencesProvider } from '../lib/appPreferences';
 
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID;
 
@@ -37,7 +39,9 @@ function MyApp({ Component, pageProps }) {
           </Script>
         </>
       )}
-      <Component {...pageProps} />
+      <AppPreferencesProvider>
+        <Component {...pageProps} />
+      </AppPreferencesProvider>
     </>
   );
 }

@@ -5,8 +5,11 @@ import { translateAddress } from '../services/addressTranslation';
 import { BannerAd, SidebarAd } from '../components/GoogleAd';
 import { loadDistrictDoorplates, computeDoorplateHints } from '../lib/doorplateHints';
 import { loadCorrections, correctFullAddress } from '../lib/addressCorrection';
+import { useAppPreferences } from '../lib/appPreferences';
 
 const AddressDemo = () => {
+  const { theme, toggleTheme, t } = useAppPreferences();
+  const { toggleLang } = useAppPreferences();
   const [searchResults, setSearchResults] = useState([]);
   const [sameRoadResults, setSameRoadResults] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -783,7 +786,7 @@ const AddressDemo = () => {
         <div className={styles.container}>
       <div className={styles.header}>
         <div className={styles.title}>
-          小白玩AI - 3+3郵遞區號小助手
+          {t.siteTitle}
         </div>
         <div className={styles.dbStatusRow}>
           <span
@@ -799,24 +802,41 @@ const AddressDemo = () => {
             Supabase: {dbStatus === 'ok' ? 'Connected' : dbStatus === 'fail' ? 'Disconnected' : 'Checking...'}
           </span>
         </div>
-        <div className={styles.buttonGroup}>
+        <div className={styles.buttonGroup} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
           <a 
             href="/"
             className={styles.primaryButton}
           >
-            返回首頁
+            {t.homeBtn}
           </a>
           <a
             href="/api-docs"
             className={styles.secondaryButton}
           >
-            API 文件
+            {t.apiDocsBtn}
           </a>
           <button 
+            type="button"
             onClick={() => window.location.reload()}
             className={styles.secondaryButton}
           >
-            重新載入頁面
+            {t.reloadBtn}
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={styles.secondaryButton}
+            aria-label="切換深淺模式"
+          >
+            {theme === 'dark' ? `☀️ ${t.lightModeBtn}` : `🌙 ${t.darkModeBtn}`}
+          </button>
+          <button
+            type="button"
+            onClick={toggleLang}
+            className={styles.secondaryButton}
+            aria-label="切換語言"
+          >
+            🌐 {t.langSwitchBtn}
           </button>
         </div>
       </div>
@@ -834,7 +854,7 @@ const AddressDemo = () => {
             marginBottom: '10px',
           }}
         >
-          <h2 style={{ margin: 0 }}>快速查詢</h2>
+          <h2 style={{ margin: 0 }}>{t.quickSearchTitle}</h2>
           <div
             role="tablist"
             aria-label="查詢模式切換"
@@ -842,7 +862,7 @@ const AddressDemo = () => {
               display: 'inline-flex',
               padding: '4px',
               borderRadius: '999px',
-              backgroundColor: 'rgba(0, 0, 0, 0.06)',
+              backgroundColor: 'var(--bg-pill)',
               gap: '4px',
             }}
           >
@@ -858,14 +878,14 @@ const AddressDemo = () => {
                 cursor: 'pointer',
                 fontSize: '15px',
                 fontWeight: searchTab === 'address' ? '600' : '500',
-                backgroundColor: searchTab === 'address' ? '#ffffff' : 'transparent',
-                color: searchTab === 'address' ? '#0071e3' : '#515154',
+                backgroundColor: searchTab === 'address' ? 'var(--bg-card)' : 'transparent',
+                color: searchTab === 'address' ? '#3b82f6' : 'var(--text-secondary)',
                 boxShadow:
-                  searchTab === 'address' ? '0 1px 4px rgba(0, 0, 0, 0.12)' : 'none',
+                  searchTab === 'address' ? '0 1px 4px rgba(0, 0, 0, 0.16)' : 'none',
                 transition: 'all 0.2s ease',
               }}
             >
-              地址查詢
+              {t.tabAddress}
             </button>
             <button
               type="button"
@@ -879,19 +899,19 @@ const AddressDemo = () => {
                 cursor: 'pointer',
                 fontSize: '15px',
                 fontWeight: searchTab === 'fullAddress' ? '600' : '500',
-                backgroundColor: searchTab === 'fullAddress' ? '#ffffff' : 'transparent',
-                color: searchTab === 'fullAddress' ? '#0071e3' : '#515154',
+                backgroundColor: searchTab === 'fullAddress' ? 'var(--bg-card)' : 'transparent',
+                color: searchTab === 'fullAddress' ? '#3b82f6' : 'var(--text-secondary)',
                 boxShadow:
-                  searchTab === 'fullAddress' ? '0 1px 4px rgba(0, 0, 0, 0.12)' : 'none',
+                  searchTab === 'fullAddress' ? '0 1px 4px rgba(0, 0, 0, 0.16)' : 'none',
                 transition: 'all 0.2s ease',
               }}
             >
-              完整地址查詢
+              {t.tabFullAddress}
             </button>
           </div>
         </div>
-        <p style={{ marginTop: '0', marginBottom: '25px', color: '#86868b', fontSize: '17px' }}>
-          輸入地址或郵遞區號，快速查詢相關資訊
+        <p style={{ marginTop: '0', marginBottom: '25px', color: 'var(--text-muted)', fontSize: '17px' }}>
+          {t.quickSearchSubtitle}
         </p>
         
         <form id="searchForm" onSubmit={handleSearch}>
@@ -909,7 +929,7 @@ const AddressDemo = () => {
             className={styles.formGroup}
             style={{ display: searchTab === 'fullAddress' ? 'block' : 'none' }}
           >
-            <label htmlFor="fullAddress" className={styles.label}>完整地址查詢</label>
+            <label htmlFor="fullAddress" className={styles.label}>{t.fullAddressLabel}</label>
             <input
               id="fullAddress"
               name="fullAddress"
@@ -937,7 +957,7 @@ const AddressDemo = () => {
                   setFullAddressDoorplates(null);
                 }
               }}
-              placeholder="請輸入完整地址，例如：臺北市信義區市府路1號"
+              placeholder={t.fullAddressPlaceholder}
               className={styles.input}
             />
             {fullAddressSuggestion && (
@@ -958,14 +978,14 @@ const AddressDemo = () => {
                   style={{
                     padding: '4px 12px',
                     borderRadius: '999px',
-                    border: '1px solid #bae6fd',
-                    backgroundColor: '#f0f9ff',
-                    color: '#0369a1',
+                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                    backgroundColor: 'var(--bg-correction)',
+                    color: 'var(--text-correction)',
                     cursor: 'pointer',
                     fontSize: '13px',
                   }}
                 >
-                  ✨ 建議修正為：<strong>{fullAddressSuggestion}</strong>（點此套用）
+                  {t.suggestFixPrefix}<strong>{fullAddressSuggestion}</strong>（{t.applyFix}）
                 </button>
               </div>
             )}
@@ -1008,11 +1028,11 @@ const AddressDemo = () => {
                         fontWeight: '500',
                       }}
                     >
-                      ✓ 門牌存在
+                      {t.doorplateExists}
                     </span>
                   )}
                   {!hints.exactExists && (
-                    <span style={{ color: '#6b7280', marginRight: '2px' }}>門牌提示：</span>
+                    <span style={{ color: 'var(--text-muted)', marginRight: '2px' }}>{t.doorplateHintPrefix}</span>
                   )}
                   {hints.laneChips.map((chip) => (
                     <button
@@ -1026,9 +1046,9 @@ const AddressDemo = () => {
                       style={{
                         padding: '3px 10px',
                         borderRadius: '999px',
-                        border: '1px solid rgba(0, 113, 227, 0.25)',
-                        backgroundColor: 'rgba(0, 113, 227, 0.06)',
-                        color: '#0071e3',
+                        border: '1px solid rgba(0, 113, 227, 0.35)',
+                        backgroundColor: 'var(--bg-chip-blue)',
+                        color: '#3b82f6',
                         cursor: 'pointer',
                         fontSize: '13px',
                       }}
@@ -1048,9 +1068,9 @@ const AddressDemo = () => {
                       style={{
                         padding: '3px 10px',
                         borderRadius: '999px',
-                        border: '1px solid rgba(0, 0, 0, 0.12)',
-                        backgroundColor: '#ffffff',
-                        color: '#1d1d1f',
+                        border: '1px solid var(--border-color)',
+                        backgroundColor: 'var(--bg-chip)',
+                        color: 'var(--text-primary)',
                         cursor: 'pointer',
                         fontSize: '13px',
                       }}
@@ -1067,7 +1087,7 @@ const AddressDemo = () => {
                 onClick={async () => {
                   const raw = fullAddressInput.trim();
                   if (!raw) {
-                    alert('請輸入完整地址');
+                    alert(t.alertFullAddress);
                     return;
                   }
                   const corr = await loadCorrections();
@@ -1081,24 +1101,24 @@ const AddressDemo = () => {
                 }}
                 className={styles.primaryButton}
               >
-                查詢
+                {t.searchBtn}
               </button>
             </div>
-            <p className={styles.helperText}>輸入完整地址，系統會自動解析並查詢對應的郵遞區號與門牌提示</p>
+            <p className={styles.helperText}>{t.fullAddressHelper}</p>
             <div className={styles.inlineAd}><BannerAd /></div>
           </div>
           
           {/* 郵遞區號查詢 */}
           <div className={styles.formGroup}>
-            <label htmlFor="postalCode" className={styles.label}>郵遞區號查詢</label>
+            <label htmlFor="postalCode" className={styles.label}>{t.postalCodeLabel}</label>
             <input
               id="postalCode"
               name="postalCode"
               type="text"
-              placeholder="請輸入郵遞區號，例如: 100"
+              placeholder={t.postalCodePlaceholder}
               className={styles.inputSmall}
             />
-            <p className={styles.helperText}>輸入郵遞區號(3+2或3+3格式)進行查詢</p>
+            <p className={styles.helperText}>{t.postalCodeHelper}</p>
           </div>
           
           <div>
@@ -1106,14 +1126,14 @@ const AddressDemo = () => {
               type="submit"
               className={styles.primaryButton}
             >
-              查詢
+              {t.searchBtn}
             </button>
           </div>
         </form>
       </div>
       
       <div className={styles.card}>
-        <h2>查詢結果 <span style={{ color: '#86868b', fontWeight: 'normal', fontSize: '20px' }}>({searchResults.length})</span></h2>
+        <h2>{t.resultsTitle} <span style={{ color: 'var(--text-muted)', fontWeight: 'normal', fontSize: '20px' }}>({searchResults.length})</span></h2>
         
         {/* 添加用戶輸入的原始地址和英文地址顯示區域 */}
         {searchResults.length > 0 && (
@@ -1124,34 +1144,34 @@ const AddressDemo = () => {
               </div>
               {matchType && (
                 <div className={`${styles.matchTypeBadge} ${styles[matchType]}`}>
-                  {matchType === 'exact' && '完全匹配'}
-                  {matchType === 'nearest' && `最接近匹配 (差距: ${matchDistance} 號)`}
-                  {matchType === 'original' && '無法精確匹配'}
+                  {matchType === 'exact' && t.exactMatch}
+                  {matchType === 'nearest' && `${t.nearestMatch} (${matchDistance} ${t.distanceUnit})`}
+                  {matchType === 'original' && t.originalMatch}
                 </div>
               )}
               <div className={styles.flexColumn}>
                 <div className={styles.flexRow}>
-                  <span className={styles.bold + ' ' + styles.textGray} style={{ fontSize: '18px' }}>中文地址：</span>
+                  <span className={styles.bold + ' ' + styles.textGray} style={{ fontSize: '18px' }}>{t.zhAddressLabel}</span>
                   <span style={{ fontSize: '18px' }}>{selectedAddress?.originalAddress || ''}</span>
                 </div>
                 {englishAddress && (
                   <div className={styles.flexRow} style={{ marginTop: '10px' }}>
-                    <span className={styles.bold + ' ' + styles.textGray} style={{ fontSize: '18px' }}>English Address：</span>
+                    <span className={styles.bold + ' ' + styles.textGray} style={{ fontSize: '18px' }}>{t.enAddressLabel}</span>
                     <span style={{ fontSize: '18px' }}>{englishAddress.fullAddress}</span>
                   </div>
                 )}
                 {matchType === 'nearest' && (
                   <div className={styles.matchInfo}>
                     <p className={styles.textGray}>
-                      未找到完全符合的門牌號碼，顯示最接近的範圍。
-                      {matchDistance && `與您搜尋的門牌號碼相差 ${matchDistance} 號。`}
+                      {t.nearestNotice}
+                      {matchDistance && ` ${t.nearestDiffPrefix} ${matchDistance} ${t.distanceUnit}`}
                     </p>
                   </div>
                 )}
                 {matchType === 'original' && (
                   <div className={styles.matchInfo}>
                     <p className={styles.textGray}>
-                      無法找到相近的門牌號碼範圍，顯示所有可能的結果。
+                      {t.originalNotice}
                     </p>
                   </div>
                 )}
@@ -1164,16 +1184,16 @@ const AddressDemo = () => {
         {/* 顯示所有相同路名的記錄 */}
         {sameRoadResults.length > 0 && (
           <div className={styles.sameRoadCard}>
-            <h3 className={styles.sameRoadTitle}>相同路名的所有記錄 <span style={{ color: '#86868b', fontWeight: 'normal', fontSize: '18px' }}>({sameRoadResults.length})</span></h3>
+            <h3 className={styles.sameRoadTitle}>{t.sameRoadTitle} <span style={{ color: 'var(--text-muted)', fontWeight: 'normal', fontSize: '18px' }}>({sameRoadResults.length})</span></h3>
             <div style={{ overflowX: 'auto' }}>
               <table className={styles.sameRoadTable}>
                 <thead>
                   <tr className={styles.sameRoadTableHeader}>
-                    <th className={styles.sameRoadTableCell}>縣市</th>
-                    <th className={styles.sameRoadTableCell}>區域</th>
-                    <th className={styles.sameRoadTableCell}>郵遞區號</th>
-                    <th className={styles.sameRoadTableCell}>道路</th>
-                    <th className={styles.sameRoadTableCell}>投遞範圍</th>
+                    <th className={styles.sameRoadTableCell}>{t.colCity}</th>
+                    <th className={styles.sameRoadTableCell}>{t.colDistrict}</th>
+                    <th className={styles.sameRoadTableCell}>{t.colZipcode}</th>
+                    <th className={styles.sameRoadTableCell}>{t.colRoad}</th>
+                    <th className={styles.sameRoadTableCell}>{t.colRange}</th>
                   </tr>
                 </thead>
                 <tbody>
