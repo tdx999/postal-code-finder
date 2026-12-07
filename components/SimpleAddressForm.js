@@ -13,7 +13,9 @@ const SimpleAddressForm = ({ onChange }) => {
   const roadSuggestionsRef = useRef(null);
   const roadInputRef = useRef(null);
   const roadsCache = useRef({});
+  const doorplatesCache = useRef({});
   const justSelectedRoadRef = useRef(false);
+  const [districtDoorplates, setDistrictDoorplates] = useState(null);
   const [values, setValues] = useState({
     city: '',
     district: '',
@@ -51,13 +53,28 @@ const SimpleAddressForm = ({ onChange }) => {
     }
   }, [values.city]);
 
-  // 當區域改變時載入道路
+  // 當區域改變時載入道路並按需載入該區門牌提示 JSON
   useEffect(() => {
     if (values.city && values.district) {
       fetchRoads(values.city, values.district);
+      const normCity = values.city.replace(/^台/g, '臺');
+      const dpKey = `${normCity}${values.district}`;
+      if (Object.prototype.hasOwnProperty.call(doorplatesCache.current, dpKey)) {
+        setDistrictDoorplates(doorplatesCache.current[dpKey]);
+      } else {
+        setDistrictDoorplates(null);
+        fetch(`/doorplates/${encodeURIComponent(dpKey)}.json`)
+          .then((res) => (res.ok ? res.json() : null))
+          .catch(() => null)
+          .then((data) => {
+            doorplatesCache.current[dpKey] = data;
+            setDistrictDoorplates(data);
+          });
+      }
     } else {
       setRoads([]);
       setFilteredRoads([]);
+      setDistrictDoorplates(null);
     }
   }, [values.district]);
 
@@ -364,6 +381,75 @@ const SimpleAddressForm = ({ onChange }) => {
     return values.city && values.district && values.road && values.detail;
   };
 
+  // 依據目前路名與已輸入明細，計算可提示的巷弄與真實門牌號
+  const getDoorplateHints = () => {
+    if (!districtDoorplates || !values.road) return null;
+    const roadKey = values.road.replace(/\s+/g, '');
+    const roadData =
+      districtDoorplates[roadKey] ||
+      districtDoorplates[roadKey.replace(/^台/g, '臺')];
+    if (!roadData) return null;
+
+    const detailTrimmed = (values.detail || '')
+      .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+      .trim();
+
+    // 判斷是否已經命中「巷/弄」
+    const laMatch = detailTrimmed.match(/^(\d+巷(?:\d+弄)?)(.*)$/);
+    const activeLaneAlley = laMatch ? laMatch[1] : '';
+    const numPart = (laMatch ? laMatch[2] : detailTrimmed)
+      .replace(/之/g, '-')
+      .replace(/號.*$/, '')
+      .trim();
+
+    // 取得巷弄列表（排除空字串主線）
+    const laneKeys = Object.keys(roadData).filter((k) => k !== '');
+    const activeNumbersStr = roadData[activeLaneAlley] || '';
+    const activeNumbers = activeNumbersStr ? activeNumbersStr.split(',') : [];
+
+    // 檢查是否已經完整命中某個門牌號碼
+    const exactExists =
+      numPart.length > 0 && activeNumbers.includes(numPart);
+
+    // 篩選符合前綴的門牌建議（最多 8 筆）
+    const matchedNumbers = activeNumbers
+      .filter((n) => !numPart || n.startsWith(numPart))
+      .slice(0, 8)
+      .map((n) => ({
+        label: `${activeLaneAlley}${n.replace('-', '之')}號`,
+        detailValue: `${activeLaneAlley}${n.replace('-', '之')}號`,
+      }));
+
+    // 若尚未進入巷弄，提供巷弄快速點選（最多 6 個）
+    const laneChips =
+      !activeLaneAlley && !numPart
+        ? laneKeys.slice(0, 6).map((lk) => ({
+            label: lk,
+            detailValue: lk,
+          }))
+        : [];
+
+    return {
+      exactExists,
+      laneChips,
+      numberChips: matchedNumbers,
+    };
+  };
+
+  const doorplateHints = getDoorplateHints();
+
+  const handleDoorplateChipClick = (detailValue) => {
+    const nextInput = `${values.road}${detailValue}`;
+    justSelectedRoadRef.current = true;
+    setRoadInput(nextInput);
+    setValues((prev) => ({
+      ...prev,
+      detail: detailValue,
+    }));
+    setShowRoadSuggestions(false);
+    roadInputRef.current?.focus();
+  };
+
   // 處理表單提交
   const handleSubmit = () => {
     if (isFormValid() && onChange) {
@@ -491,6 +577,72 @@ const SimpleAddressForm = ({ onChange }) => {
             >
               {road}
             </div>
+          ))}
+        </div>
+      )}
+      {/* 門牌與巷弄快速提示 */}
+      {doorplateHints && (doorplateHints.laneChips.length > 0 || doorplateHints.numberChips.length > 0 || doorplateHints.exactExists) && (
+        <div
+          style={{
+            marginTop: '8px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '6px',
+            fontSize: '13px',
+          }}
+        >
+          {doorplateHints.exactExists && (
+            <span
+              style={{
+                color: '#15803d',
+                backgroundColor: '#dcfce7',
+                padding: '3px 10px',
+                borderRadius: '999px',
+                fontWeight: '500',
+              }}
+            >
+              ✓ 門牌存在
+            </span>
+          )}
+          {!doorplateHints.exactExists && (
+            <span style={{ color: '#6b7280', marginRight: '2px' }}>門牌提示：</span>
+          )}
+          {doorplateHints.laneChips.map((chip) => (
+            <button
+              key={`lane-${chip.label}`}
+              type="button"
+              onClick={() => handleDoorplateChipClick(chip.detailValue)}
+              style={{
+                padding: '3px 10px',
+                borderRadius: '999px',
+                border: '1px solid rgba(0, 113, 227, 0.25)',
+                backgroundColor: 'rgba(0, 113, 227, 0.06)',
+                color: '#0071e3',
+                cursor: 'pointer',
+                fontSize: '13px',
+              }}
+            >
+              {chip.label}
+            </button>
+          ))}
+          {doorplateHints.numberChips.map((chip) => (
+            <button
+              key={`num-${chip.label}`}
+              type="button"
+              onClick={() => handleDoorplateChipClick(chip.detailValue)}
+              style={{
+                padding: '3px 10px',
+                borderRadius: '999px',
+                border: '1px solid rgba(0, 0, 0, 0.12)',
+                backgroundColor: '#ffffff',
+                color: '#1d1d1f',
+                cursor: 'pointer',
+                fontSize: '13px',
+              }}
+            >
+              {chip.label}
+            </button>
           ))}
         </div>
       )}

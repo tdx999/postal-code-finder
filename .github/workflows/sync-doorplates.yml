@@ -1,0 +1,76 @@
+name: Sync Open Data Doorplates
+
+on:
+  schedule:
+    # 每月 2 日 UTC 02:00（台灣時間 10:00）自動更新無 IP 限制之縣市門牌
+    - cron: '0 2 2 * *'
+  workflow_dispatch:
+    inputs:
+      counties:
+        description: '指定縣市（逗號分隔，留空則更新全部 CI 可抓取縣市）'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sync-doorplates:
+    name: Fetch & Build Doorplate Hints
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install unzip and npm packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y unzip
+          npm ci
+
+      - name: Fetch open data doorplates (CI mode)
+        run: |
+          if [ -n "${{ inputs.counties }}" ]; then
+            node scripts/doorplates/fetch-doorplates.mjs --mode=ci --counties="${{ inputs.counties }}"
+          else
+            node scripts/doorplates/fetch-doorplates.mjs --mode=ci
+          fi
+
+      - name: Build static doorplate JSON files
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "❌ 未設定 GitHub Secret: DATABASE_URL"
+            exit 1
+          fi
+          if [ -n "${{ inputs.counties }}" ]; then
+            node scripts/doorplates/build-doorplates.mjs --counties="${{ inputs.counties }}"
+          else
+            node scripts/doorplates/build-doorplates.mjs
+          fi
+
+      - name: Commit updated doorplate JSONs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/doorplates
+          if git diff --cached --quiet; then
+            echo "門牌資料無異動，略過提交"
+            exit 0
+          fi
+          git commit -m "chore(data): update doorplate hint files"
+          git push
