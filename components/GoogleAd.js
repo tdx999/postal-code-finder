@@ -39,11 +39,11 @@ const GoogleAd = ({
         className="test-ad-container" 
         style={{
           ...style,
-          border: '2px dashed #ccc',
-          backgroundColor: '#f0f0f0',
+          border: '2px dashed var(--border-color)',
+          backgroundColor: 'var(--bg-subtle)',
           padding: '20px',
           textAlign: 'center',
-          color: '#666',
+          color: 'var(--text-muted)',
           fontSize: '14px',
           margin: style.margin ?? '20px auto',
           maxWidth: style.maxWidth ?? '980px',//頂部廣告版本寬度設定

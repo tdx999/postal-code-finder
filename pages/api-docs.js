@@ -17,14 +17,17 @@
 import React, { useEffect, useState } from 'react';
 import Head from 'next/head';
 import Link from 'next/link';
-import { AdSenseScript } from '../components/GoogleAd';
+import { AdSenseScript, BannerAd } from '../components/GoogleAd';
+import { useAppPreferences } from '../lib/appPreferences';
 import styles from '../styles/ApiDocs.module.css';
 
-const BASE_URL = 'https://postal-code-finder-lac.vercel.app';
+const BASE_URL = 'https://zipcode.xbplayai.com';
 
 const ApiDocs = () => {
+  const { theme, toggleTheme, lang, toggleLang, t } = useAppPreferences();
   const [rate, setRate] = useState(null);
   const [copiedKey, setCopiedKey] = useState('');
+  const isEn = lang === 'en';
 
   useEffect(() => {
     let mounted = true;
@@ -62,7 +65,11 @@ getPostalCode("台北市中正區忠孝西路一段1號").then(zip => console.lo
   return (
     <>
       <Head>
-        <title>台灣 3+3 郵遞區號 API 快速使用指南</title>
+        <title>
+          {isEn
+            ? 'Taiwan 3+3 Postal Code API Guide'
+            : '台灣 3+3 郵遞區號 API 快速使用指南'}
+        </title>
         <meta
           name="description"
           content="超簡單的台灣 3+3 郵遞區號 API，支援網址列直接查詢、一行 HTML 小工具嵌入與現代 Fetch 呼叫。"
@@ -72,28 +79,58 @@ getPostalCode("台北市中正區忠孝西路一段1號").then(zip => console.lo
 
       <div className={styles.container}>
         <header className={styles.header}>
-          <h1>📮 台灣 3+3 郵遞區號 API 使用指南</h1>
-          <p>免金鑰、超簡單！支援瀏覽器直接查、一行嵌入小工具與 RESTful API。</p>
+          <h1>
+            {isEn
+              ? '📮 Taiwan 3+3 Postal Code API Guide'
+              : '📮 台灣 3+3 郵遞區號 API 使用指南'}
+          </h1>
+          <p>
+            {isEn
+              ? 'Free, no API key required! Direct URL lookup, one-line HTML widget & RESTful JSON API.'
+              : '免金鑰、超簡單！支援瀏覽器直接查、一行嵌入小工具與 RESTful API。'}
+          </p>
         </header>
 
         <nav className={styles.nav}>
-          <Link href="/">🏠 回到首頁</Link>
-          <Link href="/embed-demo">📱 小工具展示頁</Link>
+          <Link href="/">{isEn ? '🏠 Home' : '🏠 回到首頁'}</Link>
+          <Link href="/embed-demo">{isEn ? '📱 Widget Demo' : '📱 小工具展示頁'}</Link>
           <a
             href="https://github.com/tdx999/postal-code-finder"
             target="_blank"
             rel="noopener noreferrer"
           >
-            💻 GitHub 原始碼
+            {isEn ? '💻 GitHub Source' : '💻 GitHub 原始碼'}
           </a>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className={styles.navButton}
+          >
+            {theme === 'dark' ? `☀️ ${t.lightModeBtn}` : `🌙 ${t.darkModeBtn}`}
+          </button>
+          <button
+            type="button"
+            onClick={toggleLang}
+            className={styles.navButton}
+          >
+            🌐 {t.langSwitchBtn}
+          </button>
         </nav>
+
+        <BannerAd />
 
         <main className={styles.main}>
           {/* 小白 3 秒上手專區 */}
           <section className={styles.section}>
-            <h2>⚡ 小白 3 招快速上手（選最適合您的方式）</h2>
-            <p style={{ color: '#64748b', marginTop: '-8px', marginBottom: '18px' }}>
-              完全免費、免申請 API Key，直接套用即可！
+            <h2>
+              {isEn
+                ? '⚡ 3 Ways to Get Started in Seconds'
+                : '⚡ 小白 3 招快速上手（選最適合您的方式）'}
+            </h2>
+            <p style={{ color: 'var(--text-muted)', marginTop: '-8px', marginBottom: '18px' }}>
+              {isEn
+                ? '100% free, no API key needed!'
+                : '完全免費、免申請 API Key，直接套用即可！'}
             </p>
 
             {/* 第 1 招 */}
@@ -285,10 +322,14 @@ getPostalCode("台北市中正區忠孝西路一段1號").then(zip => console.lo
           </section>
         </main>
 
+        <BannerAd />
+
         <footer className={styles.footer}>
-          <p>© 2026 Taiwan Postal Code Finder (台灣 3+3 郵遞區號查詢系統)</p>
+          <p>© 2026 Taiwan Postal Code Finder ({isEn ? '3+3 Zipcode System' : '台灣 3+3 郵遞區號查詢系統'})</p>
           <p>
-            本服務資料僅供參考，實際郵遞投遞標準請以中華郵政官方為準。
+            {isEn
+              ? 'For reference only. Please refer to Chunghwa Post for official delivery standards.'
+              : '本服務資料僅供參考，實際郵遞投遞標準請以中華郵政官方為準。'}
           </p>
         </footer>
       </div>
