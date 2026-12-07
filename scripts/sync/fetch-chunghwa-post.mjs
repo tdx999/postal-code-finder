@@ -241,14 +241,21 @@ export async function fetchLatestRallDbf(workDir) {
     throw new Error('RAR 解壓後找不到安裝程式 (.exe)');
   }
 
-  console.log(`🔓 正在從 ${path.basename(exePath)} 提取 rall1.dbf...`);
+  console.log(`🔓 正在從 ${path.basename(exePath)} 提取 rall1.dbf 與校正對照表...`);
   const extractedDir = path.join(workDir, 'extracted');
-  const extracted = extractFilesFromGeaExe(exePath, extractedDir, ['rall1.dbf']);
+  const extracted = extractFilesFromGeaExe(exePath, extractedDir, [
+    'rall1.dbf',
+    'uroad.dbf',
+    'uroad1.dbf',
+    'errword.dbf',
+    'cityarea.dbf',
+    'Inds.DBF',
+  ]);
   const dbfPath = extracted['rall1.dbf'];
 
   if (!dbfPath || !fs.existsSync(dbfPath) || fs.statSync(dbfPath).size === 0) {
     throw new Error('提取 rall1.dbf 失敗或檔案為空');
   }
 
-  return { version, dbfPath, exePath };
+  return { version, dbfPath, exePath, dbfPaths: extracted };
 }

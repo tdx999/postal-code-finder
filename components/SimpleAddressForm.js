@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { loadDistrictDoorplates, computeDoorplateHints } from '../lib/doorplateHints';
+import { loadCorrections, suggestRoadCorrection } from '../lib/addressCorrection';
 
 /**
  * 簡易版地址表單 - 不依賴 antd 組件庫
@@ -13,9 +15,10 @@ const SimpleAddressForm = ({ onChange }) => {
   const roadSuggestionsRef = useRef(null);
   const roadInputRef = useRef(null);
   const roadsCache = useRef({});
-  const doorplatesCache = useRef({});
   const justSelectedRoadRef = useRef(false);
   const [districtDoorplates, setDistrictDoorplates] = useState(null);
+  const [correctionsData, setCorrectionsData] = useState(null);
+  const [roadSuggestion, setRoadSuggestion] = useState(null);
   const [values, setValues] = useState({
     city: '',
     district: '',
@@ -55,27 +58,23 @@ const SimpleAddressForm = ({ onChange }) => {
 
   // 當區域改變時載入道路並按需載入該區門牌提示 JSON
   useEffect(() => {
+    let active = true;
     if (values.city && values.district) {
       fetchRoads(values.city, values.district);
-      const normCity = values.city.replace(/^台/g, '臺');
-      const dpKey = `${normCity}${values.district}`;
-      if (Object.prototype.hasOwnProperty.call(doorplatesCache.current, dpKey)) {
-        setDistrictDoorplates(doorplatesCache.current[dpKey]);
-      } else {
-        setDistrictDoorplates(null);
-        fetch(`/doorplates/${encodeURIComponent(dpKey)}.json`)
-          .then((res) => (res.ok ? res.json() : null))
-          .catch(() => null)
-          .then((data) => {
-            doorplatesCache.current[dpKey] = data;
-            setDistrictDoorplates(data);
-          });
-      }
+      loadDistrictDoorplates(values.city, values.district).then((data) => {
+        if (active) setDistrictDoorplates(data);
+      });
+      loadCorrections().then((corr) => {
+        if (active) setCorrectionsData(corr);
+      });
     } else {
       setRoads([]);
       setFilteredRoads([]);
       setDistrictDoorplates(null);
     }
+    return () => {
+      active = false;
+    };
   }, [values.district]);
 
   // 判斷是否已輸入完整路名且開始輸入門牌明細，若是則應收起建議選單
@@ -125,6 +124,19 @@ const SimpleAddressForm = ({ onChange }) => {
     const filtered = [...startsWithMatches, ...containsMatches];
     setFilteredRoads(filtered);
 
+    if (filtered.length === 0) {
+      const suggestion = suggestRoadCorrection(
+        values.city,
+        values.district,
+        roadQuery,
+        roads,
+        correctionsData
+      );
+      setRoadSuggestion(suggestion);
+    } else {
+      setRoadSuggestion(null);
+    }
+
     if (justSelectedRoadRef.current) {
       justSelectedRoadRef.current = false;
       setShowRoadSuggestions(false);
@@ -136,8 +148,11 @@ const SimpleAddressForm = ({ onChange }) => {
       return;
     }
 
-    setShowRoadSuggestions(filtered.length > 0);
-  }, [roadInput, roads]);
+    setShowRoadSuggestions(filtered.length > 0 || Boolean(
+      filtered.length === 0 &&
+      suggestRoadCorrection(values.city, values.district, roadQuery, roads, correctionsData)
+    ));
+  }, [roadInput, roads, correctionsData]);
  
 
   // 通知父組件數值變更
@@ -381,62 +396,11 @@ const SimpleAddressForm = ({ onChange }) => {
     return values.city && values.district && values.road && values.detail;
   };
 
-  // 依據目前路名與已輸入明細，計算可提示的巷弄與真實門牌號
-  const getDoorplateHints = () => {
-    if (!districtDoorplates || !values.road) return null;
-    const roadKey = values.road.replace(/\s+/g, '');
-    const roadData =
-      districtDoorplates[roadKey] ||
-      districtDoorplates[roadKey.replace(/^台/g, '臺')];
-    if (!roadData) return null;
-
-    const detailTrimmed = (values.detail || '')
-      .replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
-      .trim();
-
-    // 判斷是否已經命中「巷/弄」
-    const laMatch = detailTrimmed.match(/^(\d+巷(?:\d+弄)?)(.*)$/);
-    const activeLaneAlley = laMatch ? laMatch[1] : '';
-    const numPart = (laMatch ? laMatch[2] : detailTrimmed)
-      .replace(/之/g, '-')
-      .replace(/號.*$/, '')
-      .trim();
-
-    // 取得巷弄列表（排除空字串主線）
-    const laneKeys = Object.keys(roadData).filter((k) => k !== '');
-    const activeNumbersStr = roadData[activeLaneAlley] || '';
-    const activeNumbers = activeNumbersStr ? activeNumbersStr.split(',') : [];
-
-    // 檢查是否已經完整命中某個門牌號碼
-    const exactExists =
-      numPart.length > 0 && activeNumbers.includes(numPart);
-
-    // 篩選符合前綴的門牌建議（最多 8 筆）
-    const matchedNumbers = activeNumbers
-      .filter((n) => !numPart || n.startsWith(numPart))
-      .slice(0, 8)
-      .map((n) => ({
-        label: `${activeLaneAlley}${n.replace('-', '之')}號`,
-        detailValue: `${activeLaneAlley}${n.replace('-', '之')}號`,
-      }));
-
-    // 若尚未進入巷弄，提供巷弄快速點選（最多 6 個）
-    const laneChips =
-      !activeLaneAlley && !numPart
-        ? laneKeys.slice(0, 6).map((lk) => ({
-            label: lk,
-            detailValue: lk,
-          }))
-        : [];
-
-    return {
-      exactExists,
-      laneChips,
-      numberChips: matchedNumbers,
-    };
-  };
-
-  const doorplateHints = getDoorplateHints();
+  const doorplateHints = computeDoorplateHints(
+    districtDoorplates,
+    values.road,
+    values.detail
+  );
 
   const handleDoorplateChipClick = (detailValue) => {
     const nextInput = `${values.road}${detailValue}`;
@@ -556,6 +520,29 @@ const SimpleAddressForm = ({ onChange }) => {
               zIndex: 10
           }}
         >
+          {filteredRoads.length === 0 && roadSuggestion && (
+            <div
+              onClick={() => {
+                setRoadSuggestion(null);
+                handleRoadSelect(roadSuggestion.correctedRoad);
+              }}
+              style={{
+                padding: '14px 16px',
+                cursor: 'pointer',
+                fontSize: '16px',
+                backgroundColor: '#f0f9ff',
+                color: '#0369a1',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span>
+                ✨ {roadSuggestion.reason}：<strong>{roadSuggestion.correctedRoad}</strong>
+              </span>
+              <span style={{ fontSize: '13px', color: '#0284c7' }}>點此套用</span>
+            </div>
+          )}
           {filteredRoads.map((road, index) => (
             <div
               key={index}

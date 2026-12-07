@@ -3,6 +3,8 @@ import SimpleAddressForm from '../components/SimpleAddressForm';
 import styles from '../styles/AddressDemo.module.css';
 import { translateAddress } from '../services/addressTranslation';
 import { BannerAd, SidebarAd } from '../components/GoogleAd';
+import { loadDistrictDoorplates, computeDoorplateHints } from '../lib/doorplateHints';
+import { loadCorrections, correctFullAddress } from '../lib/addressCorrection';
 
 const AddressDemo = () => {
   const [searchResults, setSearchResults] = useState([]);
@@ -13,6 +15,11 @@ const AddressDemo = () => {
   const [matchType, setMatchType] = useState(null);
   const [matchDistance, setMatchDistance] = useState(null);
   const [dbStatus, setDbStatus] = useState('loading');
+  const [searchTab, setSearchTab] = useState('address');
+  const [fullAddressInput, setFullAddressInput] = useState('');
+  const [fullAddressDoorplates, setFullAddressDoorplates] = useState(null);
+  const [fullAddressParsed, setFullAddressParsed] = useState(null);
+  const [fullAddressSuggestion, setFullAddressSuggestion] = useState(null);
 
   // 添加事件監聽器，監聽自定義的表單提交事件
   useEffect(() => {
@@ -690,7 +697,10 @@ const AddressDemo = () => {
     const addressInput = document.getElementById('fullAddress');
     const postalCodeInput = document.getElementById('postalCode');
     
-    if (addressInput) addressInput.value = '';
+    if (addressInput) {
+      addressInput.value = '';
+      setFullAddressInput('');
+    }
     if (postalCodeInput) postalCodeInput.value = '';
     
     // 設置選擇的地址
@@ -721,7 +731,10 @@ const AddressDemo = () => {
   const clearOtherInputs = (keepInput) => {
     if (keepInput !== 'address') {
       const addressInput = document.getElementById('fullAddress');
-      if (addressInput) addressInput.value = '';
+      if (addressInput) {
+        addressInput.value = '';
+        setFullAddressInput('');
+      }
     }
     
     if (keepInput !== 'postalCode') {
@@ -811,46 +824,267 @@ const AddressDemo = () => {
       <div className={`${styles.contentAd} ${styles.headerAd}`}><BannerAd /></div>
       
       <div className={styles.card}>
-        <h2>快速查詢</h2>
-        <p style={{ marginTop: '-15px', marginBottom: '25px', color: '#86868b', fontSize: '17px' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            marginBottom: '10px',
+          }}
+        >
+          <h2 style={{ margin: 0 }}>快速查詢</h2>
+          <div
+            role="tablist"
+            aria-label="查詢模式切換"
+            style={{
+              display: 'inline-flex',
+              padding: '4px',
+              borderRadius: '999px',
+              backgroundColor: 'rgba(0, 0, 0, 0.06)',
+              gap: '4px',
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={searchTab === 'address'}
+              onClick={() => setSearchTab('address')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '999px',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '15px',
+                fontWeight: searchTab === 'address' ? '600' : '500',
+                backgroundColor: searchTab === 'address' ? '#ffffff' : 'transparent',
+                color: searchTab === 'address' ? '#0071e3' : '#515154',
+                boxShadow:
+                  searchTab === 'address' ? '0 1px 4px rgba(0, 0, 0, 0.12)' : 'none',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              地址查詢
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={searchTab === 'fullAddress'}
+              onClick={() => setSearchTab('fullAddress')}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '999px',
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: '15px',
+                fontWeight: searchTab === 'fullAddress' ? '600' : '500',
+                backgroundColor: searchTab === 'fullAddress' ? '#ffffff' : 'transparent',
+                color: searchTab === 'fullAddress' ? '#0071e3' : '#515154',
+                boxShadow:
+                  searchTab === 'fullAddress' ? '0 1px 4px rgba(0, 0, 0, 0.12)' : 'none',
+                transition: 'all 0.2s ease',
+              }}
+            >
+              完整地址查詢
+            </button>
+          </div>
+        </div>
+        <p style={{ marginTop: '0', marginBottom: '25px', color: '#86868b', fontSize: '17px' }}>
           輸入地址或郵遞區號，快速查詢相關資訊
         </p>
         
         <form id="searchForm" onSubmit={handleSearch}>
-          {/* 地址查詢 */}
-          <div className={styles.formGroup}>
-            <label className={styles.label}>地址查詢</label>
+          {/* Tab 1: 地址查詢 */}
+          <div
+            className={styles.formGroup}
+            style={{ display: searchTab === 'address' ? 'block' : 'none' }}
+          >
             <SimpleAddressForm onChange={handleAddressChange} />
             <div className={styles.inlineAd}><BannerAd /></div>
           </div>
           
-          {/* 完整地址查詢 */}
-          <div className={styles.formGroup}>
+          {/* Tab 2: 完整地址查詢（支援門牌提示） */}
+          <div
+            className={styles.formGroup}
+            style={{ display: searchTab === 'fullAddress' ? 'block' : 'none' }}
+          >
             <label htmlFor="fullAddress" className={styles.label}>完整地址查詢</label>
             <input
               id="fullAddress"
               name="fullAddress"
               type="text"
+              value={fullAddressInput}
+              onChange={async (e) => {
+                const val = e.target.value;
+                setFullAddressInput(val);
+                if (!val.trim()) {
+                  setFullAddressParsed(null);
+                  setFullAddressDoorplates(null);
+                  setFullAddressSuggestion(null);
+                  return;
+                }
+                const corr = await loadCorrections();
+                const corrRes = correctFullAddress(val, corr);
+                setFullAddressSuggestion(corrRes.changed ? corrRes.corrected : null);
+                const targetForParse = corrRes.changed ? corrRes.corrected : val;
+                const parsed = parseAddress(targetForParse);
+                setFullAddressParsed(parsed);
+                if (parsed?.city && parsed?.district) {
+                  const data = await loadDistrictDoorplates(parsed.city, parsed.district);
+                  setFullAddressDoorplates(data);
+                } else {
+                  setFullAddressDoorplates(null);
+                }
+              }}
               placeholder="請輸入完整地址，例如：臺北市信義區市府路1號"
               className={styles.input}
             />
+            {fullAddressSuggestion && (
+              <div style={{ marginTop: '8px' }}>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const next = fullAddressSuggestion;
+                    setFullAddressInput(next);
+                    setFullAddressSuggestion(null);
+                    const parsed = parseAddress(next);
+                    setFullAddressParsed(parsed);
+                    if (parsed?.city && parsed?.district) {
+                      const data = await loadDistrictDoorplates(parsed.city, parsed.district);
+                      setFullAddressDoorplates(data);
+                    }
+                  }}
+                  style={{
+                    padding: '4px 12px',
+                    borderRadius: '999px',
+                    border: '1px solid #bae6fd',
+                    backgroundColor: '#f0f9ff',
+                    color: '#0369a1',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                  }}
+                >
+                  ✨ 建議修正為：<strong>{fullAddressSuggestion}</strong>（點此套用）
+                </button>
+              </div>
+            )}
+            {(() => {
+              const hints =
+                fullAddressParsed?.road
+                  ? computeDoorplateHints(
+                      fullAddressDoorplates,
+                      fullAddressParsed.road,
+                      fullAddressParsed.fullDetail || ''
+                    )
+                  : null;
+              if (
+                !hints ||
+                (hints.laneChips.length === 0 &&
+                  hints.numberChips.length === 0 &&
+                  !hints.exactExists)
+              ) {
+                return null;
+              }
+              const prefix = `${fullAddressParsed.city || ''}${fullAddressParsed.district || ''}${fullAddressParsed.road || ''}`;
+              return (
+                <div
+                  style={{
+                    marginTop: '8px',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '13px',
+                  }}
+                >
+                  {hints.exactExists && (
+                    <span
+                      style={{
+                        color: '#15803d',
+                        backgroundColor: '#dcfce7',
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        fontWeight: '500',
+                      }}
+                    >
+                      ✓ 門牌存在
+                    </span>
+                  )}
+                  {!hints.exactExists && (
+                    <span style={{ color: '#6b7280', marginRight: '2px' }}>門牌提示：</span>
+                  )}
+                  {hints.laneChips.map((chip) => (
+                    <button
+                      key={`full-lane-${chip.label}`}
+                      type="button"
+                      onClick={() => {
+                        const next = `${prefix}${chip.detailValue}`;
+                        setFullAddressInput(next);
+                        setFullAddressParsed(parseAddress(next));
+                      }}
+                      style={{
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(0, 113, 227, 0.25)',
+                        backgroundColor: 'rgba(0, 113, 227, 0.06)',
+                        color: '#0071e3',
+                        cursor: 'pointer',
+                        fontSize: '13px',
+                      }}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                  {hints.numberChips.map((chip) => (
+                    <button
+                      key={`full-num-${chip.label}`}
+                      type="button"
+                      onClick={() => {
+                        const next = `${prefix}${chip.detailValue}`;
+                        setFullAddressInput(next);
+                        setFullAddressParsed(parseAddress(next));
+                      }}
+                      style={{
+                        padding: '3px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(0, 0, 0, 0.12)',
+                        backgroundColor: '#ffffff',
+                        color: '#1d1d1f',
+                        cursor: 'pointer',
+                        fontSize: '13px',
+                      }}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              );
+            })()}
             <div style={{ marginTop: '15px' }}>
               <button 
                 type="button"
-                onClick={() => {
-                  const fullAddress = document.getElementById('fullAddress').value;
-                  if (fullAddress) {
-                    processSearch(fullAddress, null);
-                  } else {
+                onClick={async () => {
+                  const raw = fullAddressInput.trim();
+                  if (!raw) {
                     alert('請輸入完整地址');
+                    return;
                   }
+                  const corr = await loadCorrections();
+                  const corrRes = correctFullAddress(raw, corr);
+                  const finalAddr = corrRes.changed ? corrRes.corrected : raw;
+                  if (corrRes.changed) {
+                    setFullAddressInput(finalAddr);
+                    setFullAddressSuggestion(null);
+                  }
+                  processSearch(finalAddr, null);
                 }}
                 className={styles.primaryButton}
               >
                 查詢
               </button>
             </div>
-            <p className={styles.helperText}>輸入完整地址，系統會自動解析並查詢對應的郵遞區號</p>
+            <p className={styles.helperText}>輸入完整地址，系統會自動解析並查詢對應的郵遞區號與門牌提示</p>
             <div className={styles.inlineAd}><BannerAd /></div>
           </div>
           

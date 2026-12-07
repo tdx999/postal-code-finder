@@ -28,6 +28,7 @@ import { Client } from 'pg';
 import dotenv from 'dotenv';
 import { fetchLatestRallDbf } from './fetch-chunghwa-post.mjs';
 import { parseRallDbf, validatePostalRecords } from './parse-rall-dbf.mjs';
+import { buildCorrectionsJson } from './build-corrections.mjs';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config({ path: '.env' });
@@ -228,7 +229,7 @@ async function main() {
   const workDir = path.join(os.tmpdir(), `postal-sync-${Date.now()}`);
 
   try {
-    const { version, dbfPath } = await fetchLatestRallDbf(workDir);
+    const { version, dbfPath, dbfPaths } = await fetchLatestRallDbf(workDir);
     console.log('📄 正在解析 rall1.dbf...');
     const { records } = parseRallDbf(dbfPath);
     const stats = validatePostalRecords(records);
@@ -238,9 +239,14 @@ async function main() {
     );
 
     if (dryRun) {
-      console.log('🧪 DRY-RUN 模式：跳過寫入 Supabase，驗證完成。');
+      console.log('🧪 DRY-RUN 模式：跳過寫入 Supabase 與產出對照檔，驗證完成。');
       return;
     }
+
+    const corrStats = buildCorrectionsJson({ rallRecords: records, dbfPaths });
+    console.log(
+      `📝 已更新錯字對照表 (public/corrections.json): 錯字 ${corrStats.wordsCount}｜簡稱 ${corrStats.placesCount}｜路名 ${corrStats.roadsCount}`
+    );
 
     await syncToSupabase(version, records, stats, force);
   } finally {

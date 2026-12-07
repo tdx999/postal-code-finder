@@ -24,6 +24,7 @@ import { execFileSync } from 'child_process';
 import { DOORPLATE_SOURCES } from './sources.mjs';
 
 const RAW_BASE_DIR = path.resolve(process.cwd(), 'data/doorplates-raw');
+const XLSX_CONVERTER = path.resolve(process.cwd(), 'scripts/doorplates/xlsx-to-csv.py');
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
@@ -71,7 +72,7 @@ async function fetchBuffer(url, timeoutMs = 120_000) {
   } catch {
     throw new Error(`下載失敗 (${url}): ${lastError.message}`);
   } finally {
-    fs.rmSync(tmpFile, { force: true });
+    if (fs.existsSync(tmpFile)) fs.rmSync(tmpFile, { force: true });
   }
 }
 
@@ -111,7 +112,7 @@ function pickPreferredDistributions(distributions, preferredFormat) {
   if (valid.length === 0) return [];
 
   const getFmt = (d) =>
-    `${d.formatName || ''} ${d.format || ''} ${d.resourceDescription || ''}`.toUpperCase();
+    `${d.formatName || ''} ${d.format || ''} ${d.resourceDescription || ''} ${d.resourceDownloadUrl || d.url || ''}`.toUpperCase();
   const byFormat = (fmt) => valid.filter((d) => getFmt(d).includes(fmt));
 
   let candidates = valid;
@@ -124,20 +125,31 @@ function pickPreferredDistributions(distributions, preferredFormat) {
     else {
       const zipList = byFormat('ZIP');
       if (zipList.length > 0) candidates = zipList;
+      else {
+        const xlsxList = byFormat('XLSX');
+        if (xlsxList.length > 0) candidates = xlsxList;
+      }
     }
   }
 
-  // 若同一資料集包含多個歷史月份（如桃園市 111年1月..115年10月），僅取最新一期
-  let maxYm = -1;
-  const withYm = candidates.map((d) => {
-    const m = (d.resourceDescription || '').match(/(\d{2,3})年\s*0?(\d{1,2})月/);
-    const ym = m ? Number(m[1]) * 100 + Number(m[2]) : -1;
-    if (ym > maxYm) maxYm = ym;
-    return { d, ym };
+  // 若同一資料集包含多個歷史月份或年度（如桃園市 111年1月..115年10月、臺南市 112年..114年），僅取最新一期
+  let maxPeriod = -1;
+  const withPeriod = candidates.map((d) => {
+    const desc = d.resourceDescription || '';
+    const ymMatch = desc.match(/(\d{2,3})年\s*0?(\d{1,2})月/);
+    if (ymMatch) {
+      const p = Number(ymMatch[1]) * 100 + Number(ymMatch[2]);
+      if (p > maxPeriod) maxPeriod = p;
+      return { d, p };
+    }
+    const yMatch = desc.match(/(\d{2,3})年/);
+    const p = yMatch ? Number(yMatch[1]) * 100 : -1;
+    if (p > maxPeriod) maxPeriod = p;
+    return { d, p };
   });
 
-  if (maxYm > 0) {
-    return withYm.filter((x) => x.ym === maxYm).map((x) => x.d);
+  if (maxPeriod > 0) {
+    return withPeriod.filter((x) => x.p === maxPeriod).map((x) => x.d);
   }
 
   return candidates;
@@ -154,6 +166,24 @@ async function resolveSourceUrls(source) {
     }));
   }
 
+  if (source.type === 'taichung-index') {
+    const csvText = decodeTextAuto(await fetchBuffer(source.indexUrl, 20_000));
+    const rows = csvText.split(/\r?\n/).filter((l) => l.includes('drive.google.com'));
+    let bestYm = -1;
+    let bestUrl = null;
+    for (const line of rows) {
+      const idMatch = line.match(/drive\.google\.com\/file\/d\/([^/]+)/);
+      if (!idMatch) continue;
+      const ymMatch = line.match(/(\d{2,3})年\s*0?(\d{1,2})月/);
+      const ym = ymMatch ? Number(ymMatch[1]) * 100 + Number(ymMatch[2]) : 0;
+      if (ym >= bestYm) {
+        bestYm = ym;
+        bestUrl = `https://drive.usercontent.google.com/download?id=${idMatch[1]}&export=download&confirm=t`;
+      }
+    }
+    return bestUrl ? [{ url: bestUrl, label: `taichung-${bestYm}` }] : [];
+  }
+
   if (source.type === 'html-csv-links') {
     const html = (await fetchBuffer(source.pageUrl, 20_000)).toString('utf8');
     const regex = /href=["']([^"']+\.csv)["']/gi;
@@ -166,6 +196,11 @@ async function resolveSourceUrls(source) {
   }
 
   throw new Error(`尚未實作的來源類型: ${source.type} (${source.county})`);
+}
+
+function convertXlsxToCsv(xlsxPath, csvPath) {
+  const pyCmd = process.platform === 'win32' ? 'python' : 'python3';
+  execFileSync(pyCmd, [XLSX_CONVERTER, xlsxPath, csvPath], { stdio: 'pipe' });
 }
 
 function collectDataFiles(dir) {
@@ -217,19 +252,33 @@ export async function fetchCountiesDoorplates({ mode = 'local', counties = null 
         fileIndex += 1;
 
         if (rawBuf.subarray(0, ZIP_MAGIC.length).equals(ZIP_MAGIC)) {
-          const zipPath = path.join(countyDir, `archive_${fileIndex}.zip`);
-          const unzipDir = path.join(countyDir, `unzipped_${fileIndex}`);
-          fs.writeFileSync(zipPath, rawBuf);
-          extractZip(zipPath, unzipDir);
-          fs.rmSync(zipPath, { force: true });
+          const isXlsx =
+            item.url.toLowerCase().includes('.xlsx') ||
+            rawBuf.includes(Buffer.from('xl/workbook.xml'));
 
-          const extractedFiles = collectDataFiles(unzipDir);
-          for (const ef of extractedFiles) {
-            const text = decodeTextAuto(fs.readFileSync(ef));
-            const outName = `data_${fileIndex}_${path.basename(ef)}`;
-            fs.writeFileSync(path.join(countyDir, outName), text, 'utf8');
+          if (isXlsx) {
+            const xlsxPath = path.join(countyDir, `sheet_${fileIndex}.xlsx`);
+            const csvOutPath = path.join(countyDir, `data_${fileIndex}.csv`);
+            fs.writeFileSync(xlsxPath, rawBuf);
+            convertXlsxToCsv(xlsxPath, csvOutPath);
+            fs.rmSync(xlsxPath, { force: true });
+          } else {
+            const zipPath = path.join(countyDir, `archive_${fileIndex}.zip`);
+            const unzipDir = path.join(countyDir, `unzipped_${fileIndex}`);
+            fs.writeFileSync(zipPath, rawBuf);
+            extractZip(zipPath, unzipDir);
+            fs.rmSync(zipPath, { force: true });
+
+            const extractedFiles = collectDataFiles(unzipDir);
+            for (const ef of extractedFiles) {
+              const text = decodeTextAuto(fs.readFileSync(ef));
+              const outName = `data_${fileIndex}_${path.basename(ef)}`;
+              fs.writeFileSync(path.join(countyDir, outName), text, 'utf8');
+            }
+            if (fs.existsSync(unzipDir)) {
+              fs.rmSync(unzipDir, { recursive: true, force: true });
+            }
           }
-          fs.rmSync(unzipDir, { recursive: true, force: true });
         } else {
           const text = decodeTextAuto(rawBuf);
           const ext = source.format === 'json' ? 'json' : 'csv';

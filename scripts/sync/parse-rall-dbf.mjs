@@ -22,12 +22,12 @@ import fs from 'fs';
 const big5Decoder = new TextDecoder('big5');
 
 /**
- * 解析 DBF 檔案標頭與所有有效資料列
+ * 讀取任意 DBF 檔案並回傳小寫欄位名稱的原始紀錄陣列（Big5 解碼）
  *
- * @param {string} dbfPath - rall1.dbf 檔案路徑
- * @returns {{ fields: Array<{name: string, type: string, len: number}>, records: Array<Record<string, string>> }}
+ * @param {string} dbfPath - DBF 檔案路徑
+ * @returns {{ fields: Array<{name: string, type: string, len: number}>, rawRecords: Array<Record<string, string>> }}
  */
-export function parseRallDbf(dbfPath) {
+export function readRawDbf(dbfPath) {
   const buf = fs.readFileSync(dbfPath);
   if (buf.length < 32) {
     throw new Error(`DBF 檔案過小或格式異常: ${dbfPath}`);
@@ -50,7 +50,7 @@ export function parseRallDbf(dbfPath) {
     fields.push({ name, type, len });
   }
 
-  const records = [];
+  const rawRecords = [];
   for (let i = 0; i < numRecords; i += 1) {
     let pos = headerLen + i * recordLen;
     if (pos + recordLen > buf.length) break;
@@ -72,9 +72,21 @@ export function parseRallDbf(dbfPath) {
       pos += f.len;
     }
 
-    records.push(mapDbfRowToRoadRecord(raw, records.length + 1));
+    rawRecords.push(raw);
   }
 
+  return { fields, rawRecords };
+}
+
+/**
+ * 解析 rall1.dbf 檔案標頭與所有有效資料列
+ *
+ * @param {string} dbfPath - rall1.dbf 檔案路徑
+ * @returns {{ fields: Array<{name: string, type: string, len: number}>, records: Array<Record<string, string>> }}
+ */
+export function parseRallDbf(dbfPath) {
+  const { fields, rawRecords } = readRawDbf(dbfPath);
+  const records = rawRecords.map((raw, idx) => mapDbfRowToRoadRecord(raw, idx + 1));
   return { fields, records };
 }
 

@@ -51,7 +51,7 @@ export const DOORPLATE_SOURCES = [
   { county: '南投縣', type: 'opendata-id', datasetId: 179397, format: 'csv', twOnly: false },
   { county: '嘉義市', type: 'opendata-id', datasetId: 179401, format: 'csv', twOnly: false },
   { county: '花蓮縣', type: 'opendata-id', datasetId: 175221, format: 'csv', twOnly: false },
-  { county: '金門縣', type: 'opendata-id', datasetId: 171571, format: 'json', twOnly: false },
+  { county: '金門縣', type: 'opendata-id', datasetId: 171571, format: 'csv', twOnly: false },
 
   // === 伺服器限制台灣境內 IP 或需本機抓取的 8 縣市 ===
   {

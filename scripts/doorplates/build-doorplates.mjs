@@ -56,8 +56,9 @@ function parseDoorplateNumber(rawNum) {
   const s = toHalfWidth(rawNum);
   if (!s || /^[臨特建]/.test(s)) return null;
 
-  // 去除樓層、地下室、室、棟等後綴
+  // 去除樓層、地下室、室、棟等後綴（含新竹縣特有的 I- 尾碼）
   const cleaned = s
+    .replace(/I-.*$/i, '')
     .replace(/(地下.*|B\d+.*|\d+樓.*|\d+F.*|樓之.*|室.*|棟.*)$/i, '')
     .replace(/號.*$/, '')
     .replace(/之/g, '-')
@@ -151,18 +152,23 @@ function detectColumnIndices(headers) {
   const findIdx = (patterns) => lower.findIndex((h) => patterns.some((p) => h.includes(p)));
 
   const areaCodeIdx = findIdx(['鄉鎮市區代碼', 'areacode', 'towncode']);
-  const roadIdx = findIdx(['街路段', 'street', 'road']);
+  const roadIdx = findIdx(['街路段', '街、路段', '街_路段', '街或路段', 'street', 'road']);
   const laneIdx = findIdx(['巷', 'lane']);
   const alleyIdx = findIdx(['弄', 'alley']);
   const numIdx = findIdx(['號', 'number']);
+  const fullAddrIdx = findIdx(['地址', 'address']);
 
   if (areaCodeIdx !== -1 && roadIdx !== -1 && numIdx !== -1) {
-    return { areaCodeIdx, roadIdx, laneIdx, alleyIdx, numIdx };
+    return { areaCodeIdx, roadIdx, laneIdx, alleyIdx, numIdx, fullAddrIdx: -1 };
+  }
+
+  if (areaCodeIdx !== -1 && fullAddrIdx !== -1) {
+    return { areaCodeIdx, roadIdx: -1, laneIdx: -1, alleyIdx: -1, numIdx: -1, fullAddrIdx };
   }
 
   // Fallback: MOI 11 欄標準順序
   if (headers.length >= 9) {
-    return { areaCodeIdx: 1, roadIdx: 4, laneIdx: 6, alleyIdx: 7, numIdx: 8 };
+    return { areaCodeIdx: 1, roadIdx: 4, laneIdx: 6, alleyIdx: 7, numIdx: 8, fullAddrIdx: -1 };
   }
   return null;
 }
@@ -208,13 +214,68 @@ async function processCountyRawFiles(county, areaMap) {
 
         totalRows += 1;
         const areaCode = toHalfWidth(cols[colMap.areaCodeIdx] || '');
-        const road = normalizeRoadName(cols[colMap.roadIdx] || '');
-        const num = parseDoorplateNumber(cols[colMap.numIdx] || '');
+        let road = '';
+        let laneAlley = '';
+        let num = null;
+
+        if (colMap.fullAddrIdx !== -1) {
+          const fullAddr = toHalfWidth(cols[colMap.fullAddrIdx] || '').replace(/\s+/g, '');
+          const addrMatch = fullAddr.match(/^(.+?(?:[路街道]|段))(.*)$/);
+          if (addrMatch) {
+            road = normalizeRoadName(addrMatch[1]);
+            const rest = addrMatch[2];
+            const laMatch = rest.match(/^(\d+巷)?(\d+弄)?(.*)$/);
+            laneAlley = normalizeLaneAlley(laMatch?.[1] || '', laMatch?.[2] || '');
+            num = parseDoorplateNumber(laMatch?.[3] || '');
+          }
+        } else {
+          road = normalizeRoadName(cols[colMap.roadIdx] || '');
+          num = parseDoorplateNumber(cols[colMap.numIdx] || '');
+          laneAlley = normalizeLaneAlley(
+            colMap.laneIdx !== -1 ? cols[colMap.laneIdx] : '',
+            colMap.alleyIdx !== -1 ? cols[colMap.alleyIdx] : ''
+          );
+        }
+
+        if (!areaCode || !road || !num) continue;
+
+        validRows += 1;
+        if (!byAreaCode.has(areaCode)) byAreaCode.set(areaCode, new Map());
+        const roadMap = byAreaCode.get(areaCode);
+        if (!roadMap.has(road)) roadMap.set(road, new Map());
+        const laMap = roadMap.get(road);
+        if (!laMap.has(laneAlley)) laMap.set(laneAlley, new Set());
+        laMap.get(laneAlley).add(num);
+      }
+    } else if (filePath.toLowerCase().endsWith('.json')) {
+      let parsed;
+      try {
+        parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      } catch {
+        continue;
+      }
+      const rows = Array.isArray(parsed)
+        ? parsed
+        : parsed.records || parsed.data || parsed.RESULT || [];
+      if (!Array.isArray(rows)) continue;
+
+      for (const obj of rows) {
+        if (!obj || typeof obj !== 'object') continue;
+        totalRows += 1;
+        const areaCode = toHalfWidth(
+          obj['鄉鎮市區代碼'] || obj.areacode || obj.AREACODE || obj.towncode || ''
+        );
+        const road = normalizeRoadName(
+          obj['街路段'] || obj.street || obj.road || obj.ROAD || ''
+        );
+        const num = parseDoorplateNumber(
+          obj['號'] || obj.number || obj.NUMBER || ''
+        );
         if (!areaCode || !road || !num) continue;
 
         const laneAlley = normalizeLaneAlley(
-          colMap.laneIdx !== -1 ? cols[colMap.laneIdx] : '',
-          colMap.alleyIdx !== -1 ? cols[colMap.alleyIdx] : ''
+          obj['巷'] || obj.lane || obj.LANE || '',
+          obj['弄'] || obj.alley || obj.ALLEY || ''
         );
 
         validRows += 1;
